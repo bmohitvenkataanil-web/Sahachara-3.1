@@ -1,0 +1,210 @@
+{
+  "indexes": [
+    {
+      "__comment": "INDEX 1: Nearby incidents by severity — geohash prefix query + severity ranking",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "geohash", "order": "ASCENDING" },
+        { "fieldPath": "severity", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 2: City dashboard filtered by category — city + category + recency",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "city", "order": "ASCENDING" },
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "reportedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 3: Recent nearby incidents — geohash prefix + time descending",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "geohash", "order": "ASCENDING" },
+        { "fieldPath": "reportedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 4: City alerts by urgency — city + severity + recency",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "city", "order": "ASCENDING" },
+        { "fieldPath": "severity", "order": "DESCENDING" },
+        { "fieldPath": "reportedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 5: Source-filtered verified incidents — sourceType + verified + recency",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "sourceType", "order": "ASCENDING" },
+        { "fieldPath": "verified", "order": "ASCENDING" },
+        { "fieldPath": "reportedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 6: Category drilldown — category + severity ranking",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "severity", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 7: Latest verified incidents — verified filter + recency",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "verified", "order": "ASCENDING" },
+        { "fieldPath": "reportedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 8: Geohash + verified + severity — nearby verified high-severity",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "geohash", "order": "ASCENDING" },
+        { "fieldPath": "verified", "order": "ASCENDING" },
+        { "fieldPath": "severity", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 9: City + expiry — for TTL cleanup queries per city",
+      "collectionGroup": "incidents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "city", "order": "ASCENDING" },
+        { "fieldPath": "expiresAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 10: Safety zones — lowest scoring zones first (womenSafetyScore)",
+      "collectionGroup": "safety_zones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "city", "order": "ASCENDING" },
+        { "fieldPath": "womenSafetyScore", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 11: Safety zones by geohash — spatial lookup for zone matching",
+      "collectionGroup": "safety_zones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "geohash", "order": "ASCENDING" },
+        { "fieldPath": "lastUpdated", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 12: Road scores — unsafe roads in a city",
+      "collectionGroup": "road_scores",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "city", "order": "ASCENDING" },
+        { "fieldPath": "womenSafetyScore", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 13: Road scores — night safety by city",
+      "collectionGroup": "road_scores",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "city", "order": "ASCENDING" },
+        { "fieldPath": "nightSafetyScore", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 14: Road scores by geohash — spatial road segment lookup",
+      "collectionGroup": "road_scores",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "geohash", "order": "ASCENDING" },
+        { "fieldPath": "averageSafetyScore", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 15: User route history — user's routes by recency",
+      "collectionGroup": "route_history",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 16: User reports — approved reports by recency for public feed",
+      "collectionGroup": "user_reports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "moderationStatus", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 17: User reports — geohash-based nearby reports",
+      "collectionGroup": "user_reports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "geohash", "order": "ASCENDING" },
+        { "fieldPath": "moderationStatus", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 18: Police updates by city and recency",
+      "collectionGroup": "police_updates",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "city", "order": "ASCENDING" },
+        { "fieldPath": "publishedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 19: Emergency services by type and geohash",
+      "collectionGroup": "emergency_services",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "type", "order": "ASCENDING" },
+        { "fieldPath": "geohash", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "__comment": "INDEX 20: RSS logs — processed status by timestamp for cleanup",
+      "collectionGroup": "rss_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "processed", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "__comment": "Enable collection group queries on geohash for cross-collection spatial lookups",
+      "collectionGroup": "incidents",
+      "fieldPath": "geohash",
+      "ttl": false,
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
+      "__comment": "Array-contains index on tags for tag-based filtering",
+      "collectionGroup": "incidents",
+      "fieldPath": "tags",
+      "ttl": false,
+      "indexes": [
+        { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,431 @@
+diff --git a/backend/app/routers/safety.py b/backend/app/routers/safety.py
+index f7f5aae..04adea3 100644
+--- a/backend/app/routers/safety.py
++++ b/backend/app/routers/safety.py
+@@ -40,7 +40,8 @@ class SafetyConfidenceRequest(BaseModel):
+ 
+ # ─── Endpoints ──────────────────────────────────────────────────────────────────
+ @router.post("/reports", summary="Submit a crowdsourced road condition report")
+-def create_report(payload: CreateReportRequest, db: Session = Depends(get_db)):
++async def create_report(payload: CreateReportRequest, db: Session = Depends(get_db)):
++    # 1. First save to PostgreSQL (ensuring SQL transaction is handled)
+     try:
+         report = RoadObservation(
+             latitude=payload.latitude,
+@@ -52,22 +53,84 @@ def create_report(payload: CreateReportRequest, db: Session = Depends(get_db)):
+         db.add(report)
+         db.commit()
+         db.refresh(report)
+-        return {
+-            "status": "success",
+-            "report": {
+-                "id": report.id,
+-                "latitude": report.latitude,
+-                "longitude": report.longitude,
+-                "category": report.category,
+-                "severity": report.severity,
+-                "description": report.description,
+-                "timestamp": report.timestamp.isoformat() + "Z" if report.timestamp else None
+-            }
+-        }
+     except Exception as e:
+         db.rollback()
++        logger.error(f"Failed to save report to PostgreSQL: {e}")
+         raise HTTPException(status_code=500, detail=f"Failed to save report: {e}")
+ 
++    # 2. Save to Firestore (gracefully catching errors so credential issues don't crash the request)
++    firestore_report_id = None
++    try:
++        import sys
++        import os
++        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../"))
++        if root_dir not in sys.path:
++            sys.path.append(root_dir)
++        from firebase.firestore_client import firestore_client, encode_geohash, PRECISION
++        
++        report_payload = {
++            "latitude": payload.latitude,
++            "longitude": payload.longitude,
++            "category": payload.category,
++            "severity": payload.severity,
++            "description": payload.description,
++            "title": f"Report: {payload.category}",
++            "source": "user",
++            "sourceType": "user_report",
++            "reportedAt": datetime.now(timezone.utc),
++        }
++        firestore_report_id = await firestore_client.submit_user_report(report_payload)
++        
++        # 3. Auto-approve report to Firestore incident
++        scaled_severity = min(10, max(1, payload.severity * 2))
++        incident_geohash = encode_geohash(payload.latitude, payload.longitude, PRECISION["incident"])
++        
++        incident_payload = {
++            "title": f"Reported: {payload.category}",
++            "summary": payload.description or f"User reported {payload.category} at location",
++            "description": payload.description or "",
++            "category": payload.category,
++            "severity": scaled_severity,
++            "confidenceScore": 1.0,
++            "verified": False,
++            "source": "user",
++            "sourceURL": f"https://sahachaara.org/reports/{firestore_report_id}" if firestore_report_id else "",
++            "sourceType": "user_report",
++            "latitude": payload.latitude,
++            "longitude": payload.longitude,
++            "geohash": incident_geohash,
++            "locationName": f"Reported Location ({round(payload.latitude, 4)}, {round(payload.longitude, 4)})",
++            "city": "Hyderabad",
++            "state": "Telangana",
++            "country": "IN",
++            "reportedAt": datetime.now(timezone.utc),
++            "tags": [payload.category, "user_report"]
++        }
++        
++        firestore_incident_id = await firestore_client.create_incident(incident_payload)
++        
++        # 4. Synchronously run updates
++        await firestore_client.update_safety_zone(incident_payload)
++        await firestore_client.update_nearby_road_scores(incident_payload)
++        
++        logger.info(f"Firestore pipeline run successful: report {firestore_report_id} -> incident {firestore_incident_id}")
++    except Exception as fe:
++        logger.warning(f"Firestore pipeline failed or skipped: {fe}")
++
++    return {
++        "status": "success",
++        "report": {
++            "id": report.id,
++            "firestore_id": firestore_report_id,
++            "latitude": report.latitude,
++            "longitude": report.longitude,
++            "category": report.category,
++            "severity": report.severity,
++            "description": report.description,
++            "timestamp": report.timestamp.isoformat() + "Z" if report.timestamp else None
++        }
++    }
++
+ @router.post("/confidence", summary="Calculate route safety confidence segments and score")
+ async def get_safety_confidence(payload: SafetyConfidenceRequest, db: Session = Depends(get_db)):
+     current_pos = {"lat": payload.currentPosition.lat, "lng": payload.currentPosition.lng}
+@@ -300,9 +363,65 @@ async def create_incident(payload: IncidentCreate, db: Session = Depends(get_db)
+     try:
+         db.commit()
+         db.refresh(incident)
++        
++        # Double-write to Firestore (gracefully catching errors)
++        firestore_incident_id = None
++        try:
++            import sys
++            import os
++            root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../"))
++            if root_dir not in sys.path:
++                sys.path.append(root_dir)
++            from firebase.firestore_client import firestore_client, encode_geohash, PRECISION
++            
++            # Map datetime or parse dates
++            reported_at_dt = None
++            if payload.incident_date:
++                try:
++                    reported_at_dt = datetime.strptime(payload.incident_date, "%Y-%m-%d")
++                except Exception:
++                    pass
++            if not reported_at_dt:
++                reported_at_dt = datetime.now(timezone.utc)
++                
++            incident_geohash = encode_geohash(lat, lon, PRECISION["incident"]) if (lat is not None and lon is not None) else ""
++            
++            firestore_incident_payload = {
++                "title": payload.headline,
++                "summary": payload.summary or "",
++                "description": payload.summary or "",
++                "category": map_incident_type_to_observation_category(payload.incident_type),
++                "severity": payload.severity,
++                "confidenceScore": payload.confidence,
++                "verified": payload.confidence >= 0.8,
++                "source": payload.source_name or "AI Ingestion",
++                "sourceURL": payload.source_url or "",
++                "sourceType": "news_article" if payload.source_name != "user" else "user_report",
++                "latitude": lat,
++                "longitude": lon,
++                "geohash": incident_geohash,
++                "locationName": payload.location or "Hyderabad",
++                "city": payload.city or "Hyderabad",
++                "state": payload.state or "Telangana",
++                "country": "IN",
++                "reportedAt": reported_at_dt,
++                "tags": payload.tags or []
++            }
++            
++            firestore_incident_id = await firestore_client.create_incident(firestore_incident_payload)
++            
++            # Trigger updates
++            await firestore_client.update_safety_zone(firestore_incident_payload)
++            await firestore_client.update_nearby_road_scores(firestore_incident_payload)
++            
++            logger.info(f"Double-wrote incident {incident.id} to Firestore as {firestore_incident_id}")
++        except Exception as fe:
++            logger.warning(f"Failed to double-write incident to Firestore: {fe}")
++
+         return {
+             "status": "success",
+             "incident_id": incident.id,
++            "firestore_incident_id": firestore_incident_id,
+             "observation_id": observation_id,
+             "alert_id": alert_id,
+             "geocoded": lat is not None and lon is not None,
+diff --git a/backend/app/services/safety_service.py b/backend/app/services/safety_service.py
+index dd04e42..0d7c555 100644
+--- a/backend/app/services/safety_service.py
++++ b/backend/app/services/safety_service.py
+@@ -10,6 +10,24 @@ from app.services.intelligence.weather_provider import OpenMeteoWeatherProvider
+ 
+ logger = logging.getLogger(__name__)
+ 
++class MockObservation:
++    def __init__(self, latitude: float, longitude: float, category: str, severity: int, timestamp: datetime):
++        self.latitude = latitude
++        self.longitude = longitude
++        self.category = category
++        self.severity = severity
++        self.timestamp = timestamp
++
++def map_incident_category(category: str) -> str:
++    c = category.lower().strip() if category else "other"
++    if "lighting" in c or "light" in c:
++        return "lighting"
++    elif "connectivity" in c or "network" in c:
++        return "connectivity"
++    elif c in ["stalking", "harassment", "eve_teasing", "sexual_assault", "molestation", "kidnapping", "trafficking", "suspicious_activity", "isolated", "unsafe_area", "unsafe_road", "assault", "robbery", "kidnapping attempt"]:
++        return "isolated"
++    return "other"
++
+ class SafetyService:
+     def __init__(self):
+         self.weather_provider = OpenMeteoWeatherProvider()
+@@ -80,6 +98,58 @@ class SafetyService:
+         # 3. Query all active crowdsourced reports from database
+         all_observations = db.query(RoadObservation).filter(RoadObservation.active == True).all()
+ 
++        # Fetch active incidents from Firestore
++        firestore_incidents = []
++        try:
++            import sys
++            import os
++            root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../"))
++            if root_dir not in sys.path:
++                sys.path.append(root_dir)
++            from firebase.firestore_client import firestore_client
++            
++            # Fetch incidents from Firestore for Hyderabad
++            # Catch errors to not fail route generation if Firestore is unavailable
++            firestore_incidents = await firestore_client.get_incidents_by_city(city="Hyderabad", days=30, limit=200)
++            logger.info(f"[SafetyService] Fetched {len(firestore_incidents)} incidents from Firestore")
++        except Exception as fe:
++            logger.warning(f"[SafetyService] Firestore incident fetch failed or skipped: {fe}")
++
++        # Convert firestore incidents to MockObservation objects
++        mock_obs_list = []
++        for inc in firestore_incidents:
++            lat = inc.get("latitude")
++            lon = inc.get("longitude")
++            if lat is not None and lon is not None:
++                category = inc.get("category")
++                mapped_cat = map_incident_category(category)
++                
++                sev = inc.get("severity", 5)
++                scaled_sev = max(1, min(5, math.ceil(sev / 2.0)))
++                
++                reported_at_val = inc.get("reportedAt")
++                reported_dt = None
++                if isinstance(reported_at_val, datetime):
++                    reported_dt = reported_at_val
++                elif isinstance(reported_at_val, str):
++                    try:
++                        reported_dt = datetime.fromisoformat(reported_at_val.replace("Z", "+00:00"))
++                    except Exception:
++                        pass
++                if not reported_dt:
++                    reported_dt = datetime.now(timezone.utc)
++                    
++                mock_obs_list.append(MockObservation(
++                    latitude=lat,
++                    longitude=lon,
++                    category=mapped_cat,
++                    severity=scaled_sev,
++                    timestamp=reported_dt
++                ))
++        
++        # Merge observations
++        combined_observations = list(all_observations) + mock_obs_list
++
+         # 4. Segment the route geometry
+         segments = self.segment_route(route_geometry, target_segment_len_km=0.8)
+         if not segments:
+@@ -117,7 +187,7 @@ class SafetyService:
+ 
+             # Find observations near this segment (within 500 meters of any coordinate in segment)
+             seg_observations = []
+-            for obs in all_observations:
++            for obs in combined_observations:
+                 is_near = False
+                 for pt in geom:
+                     if self.calculate_haversine_km(pt["lat"], pt["lng"], obs.latitude, obs.longitude) <= 0.5:
+diff --git a/firebase/firestore_client.py b/firebase/firestore_client.py
+index 9080d3d..6c2fb6c 100644
+--- a/firebase/firestore_client.py
++++ b/firebase/firestore_client.py
+@@ -31,6 +31,7 @@ import firebase_admin
+ from firebase_admin import credentials, firestore
+ from google.cloud.firestore_v1 import AsyncClient
+ from google.cloud.firestore_v1.base_query import FieldFilter
++from google.cloud.firestore import async_transactional
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -837,6 +838,144 @@ class FirestoreClient:
+         docs = await query.get()
+         return [{"_id": doc.id, **doc.to_dict()} for doc in docs]
+ 
++    async def update_safety_zone(self, incident: Dict[str, Any]) -> None:
++        """Update the safety zone containing the incident."""
++        lat = incident.get("latitude")
++        lon = incident.get("longitude")
++        if lat is None or lon is None:
++            return
++            
++        zone_hash = encode_geohash(lat, lon, PRECISION["zone"])
++        zone_id = f"zone_{zone_hash}"
++        zone_ref = self.db.collection(SAFETY_ZONES).document(zone_id)
++        
++        transaction = self.db.transaction()
++        
++        @async_transactional
++        async def _tx(tx: Any) -> None:
++            snapshot = await zone_ref.get(transaction=tx)
++            reported_at = incident.get("reportedAt") or firestore.SERVER_TIMESTAMP
++            
++            if snapshot.exists:
++                data = snapshot.to_dict()
++                new_count = data.get("incidentCount", 0) + 1
++                new_count_7d = data.get("incidentCount7d", 0) + 1
++                new_count_30d = data.get("incidentCount30d", 0) + 1
++                
++                penalty = incident.get("severity", 5) * 2
++                old_score = data.get("womenSafetyScore", 50)
++                new_score = max(0.0, min(100.0, old_score - penalty / new_count))
++                
++                radius = data.get("radius", 500)
++                area = math.pi * ((radius / 1000.0) ** 2)
++                crime_density = new_count / area
++                
++                top_cats = data.get("topCategories", [])
++                found = False
++                for item in top_cats:
++                    if item.get("category") == incident.get("category"):
++                        item["count"] = item.get("count", 0) + 1
++                        found = True
++                        break
++                if not found:
++                    top_cats.append({"category": incident.get("category"), "count": 1})
++                top_cats.sort(key=lambda x: x.get("count", 0), reverse=True)
++                top3 = top_cats[:3]
++                
++                tx.update(zone_ref, {
++                    "incidentCount": new_count,
++                    "incidentCount7d": new_count_7d,
++                    "incidentCount30d": new_count_30d,
++                    "womenSafetyScore": int(round(new_score)),
++                    "crimeDensity": round(crime_density * 10.0) / 10.0,
++                    "topCategories": top3,
++                    "lastUpdated": firestore.SERVER_TIMESTAMP,
++                    "lastIncidentAt": reported_at
++                })
++            else:
++                c_lat, c_lon = decode_geohash(zone_hash)
++                initial_score = max(0, 100 - incident.get("severity", 5) * 5)
++                radius = 500
++                area = math.pi * ((radius / 1000.0) ** 2)
++                
++                tx.set(zone_ref, {
++                    "zoneId": zone_id,
++                    "geohash": zone_hash,
++                    "centerLatitude": c_lat,
++                    "centerLongitude": c_lon,
++                    "radius": radius,
++                    "city": incident.get("city", "Unknown"),
++                    "state": incident.get("state", ""),
++                    "incidentCount": 1,
++                    "incidentCount7d": 1,
++                    "incidentCount30d": 1,
++                    "womenSafetyScore": initial_score,
++                    "crimeDensity": round((1.0 / area) * 10.0) / 10.0,
++                    "lightingScore": 50,
++                    "cctvCoverage": 50,
++                    "policePresence": 50,
++                    "safeCorridor": False,
++                    "topCategories": [{"category": incident.get("category"), "count": 1}],
++                    "lastUpdated": firestore.SERVER_TIMESTAMP,
++                    "lastIncidentAt": reported_at
++                })
++                
++        try:
++            await _tx(transaction)
++            logger.info(f"[FirestoreClient] Transaction updated zone: {zone_id}")
++        except Exception as e:
++            logger.error(f"[FirestoreClient] Error updating safety zone {zone_id}: {e}")
++
++    async def update_nearby_road_scores(self, incident: Dict[str, Any]) -> None:
++        """Update road segment safety scores near the incident location."""
++        lat = incident.get("latitude")
++        lon = incident.get("longitude")
++        if lat is None or lon is None:
++            return
++            
++        inc_geohash = encode_geohash(lat, lon, PRECISION["road_segment"])
++        neighbors = geohash_neighbors(inc_geohash)
++        search_hashes = [inc_geohash] + neighbors
++        
++        batch = self.db.batch()
++        updated_count = 0
++        
++        try:
++            for ghash in search_hashes:
++                query = (
++                    self.db.collection(ROAD_SCORES)
++                    .where(filter=FieldFilter("geohash", ">=", ghash))
++                    .where(filter=FieldFilter("geohash", "<", ghash + "\uf8ff"))
++                    .limit(10)
++                )
++                
++                docs = await query.get()
++                for doc in docs:
++                    data = doc.to_dict()
++                    new_recent = data.get("recentIncidents", 0) + 1
++                    
++                    severity_factor = incident.get("severity", 5) / 10.0
++                    degradation = severity_factor * 5.0
++                    
++                    new_avg = max(0.0, data.get("averageSafetyScore", 50.0) - degradation)
++                    new_women = max(0.0, data.get("womenSafetyScore", 50.0) - (degradation * 1.2))
++                    new_night = max(0.0, data.get("nightSafetyScore", 50.0) - (degradation * 1.5))
++                    
++                    batch.update(doc.reference, {
++                        "recentIncidents": new_recent,
++                        "averageSafetyScore": int(round(new_avg)),
++                        "womenSafetyScore": int(round(new_women)),
++                        "nightSafetyScore": int(round(new_night)),
++                        "updatedAt": firestore.SERVER_TIMESTAMP
++                    })
++                    updated_count += 1
++                    
++            if updated_count > 0:
++                await batch.commit()
++                logger.info(f"[FirestoreClient] Batch updated {updated_count} road scores")
++        except Exception as e:
++            logger.error(f"[FirestoreClient] Error updating nearby road scores: {e}")
++
+ 
+ # ─── Singleton Instance ──────────────────────────────────────────────────────
+ firestore_client = FirestoreClient()

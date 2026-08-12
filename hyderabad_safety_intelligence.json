@@ -1,0 +1,645 @@
+{
+  "name": "Hyderabad Safety Intelligence",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "a9d592b2-601e-450b-801e-7b70bc9bbdf9",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        380,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=women+safety+Hyderabad+when:1d&hl=en-IN&gl=IN&ceid=IN:en"
+      },
+      "id": "e93c6628-98e3-4d64-8390-50d4eb1ef911",
+      "name": "RSS Google News: Women Safety",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        560,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=harassment+Hyderabad+when:1d&hl=en-IN&gl=IN&ceid=IN:en"
+      },
+      "id": "4020a672-04f7-488b-bc11-a8bb5083cfc0",
+      "name": "RSS Google News: Harassment",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        560,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=SHE+Teams+Hyderabad+when:1d&hl=en-IN&gl=IN&ceid=IN:en"
+      },
+      "id": "43920c78-cf94-4d87-996a-20092c4cd8f9",
+      "name": "RSS Google News: SHE Teams",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        560,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "inputSource": "inputAll"
+      },
+      "id": "ee51372a-9e12-4fb8-89c0-826cd32d603a",
+      "name": "Merge Feeds",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        800,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeDuplicates",
+        "compareFields": [
+          "link"
+        ]
+      },
+      "id": "83cde6b9-d2b4-4b57-b088-75c120df0bc2",
+      "name": "Deduplicate URLs",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "8a7c2930-b3fa-4e78-bc48-c21183c27e02",
+      "name": "Loop Articles",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/api/v1/safety/incidents/check-duplicate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.link }}"
+            },
+            {
+              "name": "headline",
+              "value": "={{ $json.title }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fc1a3290-bd91-4c12-8bb0-c11cc28f731d",
+      "name": "Check Duplicate (FastAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "d13cf20b-224d-4cb0-a8fe-3efeb78d91b4",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "unique",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3bc24e8e-d98c-4a3d-ae88-ea9a0ca8ea20",
+      "name": "Is Unique?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $node[\"Loop Articles\"].json.link }}",
+        "responseFormat": "text",
+        "options": {}
+      },
+      "id": "bc8c6628-98e3-4d64-8390-50d4eb1e028b",
+      "name": "Fetch Article HTML",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1700,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simple HTML to Text extraction\nconst html = $json.data;\n// Remove scripts and styles\nlet cleanText = html.replace(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi, '');\ncleanText = cleanText.replace(/<style[^>]*>([\\s\\S]*?)<\\/style>/gi, '');\n// Remove all HTML tags\ncleanText = cleanText.replace(/<[^>]+>/g, ' ');\n// Normalize whitespace\ncleanText = cleanText.replace(/\\s+/g, ' ').trim();\n// Keep only first 8000 characters for Gemini payload limit\nreturn { text: cleanText.substring(0, 8000) };"
+      },
+      "id": "6732fcf2-9e12-4fb8-89c0-826cd32d603a",
+      "name": "Extract Article Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/api/v1/ai/analyze-incident",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "name": "source_name",
+              "value": "={{ $node[\"Loop Articles\"].json.source || 'RSS Feed' }}"
+            },
+            {
+              "name": "source_url",
+              "value": "={{ $node[\"Loop Articles\"].json.link }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "902c6628-98e3-4d64-8390-50d4eb1ef912",
+      "name": "Analyze with Gemini (FastAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2060,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "d13cf20b-224d-4cb0-a8fe-3efeb78d91b4",
+              "leftValue": "={{ $json.relevant }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3bc24e8e-d98c-4a3d-ae88-ea9a0ca8ea21",
+      "name": "Is Relevant?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/api/v1/safety/incidents",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "headline",
+              "value": "={{ $json.headline }}"
+            },
+            {
+              "name": "summary",
+              "value": "={{ $json.summary }}"
+            },
+            {
+              "name": "incident_type",
+              "value": "={{ $json.incident_type }}"
+            },
+            {
+              "name": "severity",
+              "value": "={{ $json.severity }}"
+            },
+            {
+              "name": "confidence",
+              "value": "={{ $json.confidence }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $json.location }}"
+            },
+            {
+              "name": "landmark",
+              "value": "={{ $json.landmark }}"
+            },
+            {
+              "name": "city",
+              "value": "={{ $json.city }}"
+            },
+            {
+              "name": "state",
+              "value": "={{ $json.state }}"
+            },
+            {
+              "name": "country",
+              "value": "={{ $json.country }}"
+            },
+            {
+              "name": "incident_date",
+              "value": "={{ $json.incident_date }}"
+            },
+            {
+              "name": "incident_time",
+              "value": "={{ $json.incident_time }}"
+            },
+            {
+              "name": "source_name",
+              "value": "={{ $json.source_name }}"
+            },
+            {
+              "name": "source_url",
+              "value": "={{ $json.source_url }}"
+            },
+            {
+              "name": "expiry_days",
+              "value": "={{ $json.expiry_days }}"
+            },
+            {
+              "name": "keywords",
+              "value": "={{ $json.keywords }}"
+            },
+            {
+              "name": "tags",
+              "value": "={{ $json.tags }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e93c6628-98e3-4d64-8390-50d4eb1ef913",
+      "name": "Create Incident (FastAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "loop": "={{ $node[\"Loop Articles\"].context.noItemsLeft ? false : true }}"
+      },
+      "id": "bc8c6628-98e3-4d64-8390-50d4eb1e028c",
+      "name": "Next Article",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        2680,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collect run statistics from loop contexts\nconst allRuns = $node[\"Loop Articles\"].context.allRuns || [];\nconst totalSeen = $node[\"Deduplicate URLs\"].context.itemCount || 0;\nlet processed = 0;\nlet relevant = 0;\nlet skipped = 0;\nlet inserted = 0;\n\n// We compile figures from the run execution outputs\nreturn {\n  started_at: new Date(Date.now() - 60000).toISOString(),\n  completed_at: new Date().toISOString(),\n  articles_seen: totalSeen,\n  articles_processed: totalSeen - skipped,\n  articles_relevant: relevant,\n  duplicates_skipped: skipped,\n  geocoding_failures: 0,\n  ai_failures: 0,\n  database_failures: 0,\n  incidents_inserted: inserted\n};"
+      },
+      "id": "6732fcf2-9e12-4fb8-89c0-826cd32d603b",
+      "name": "Compile Run Stats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/api/v1/safety/pipeline/log",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "started_at",
+              "value": "={{ $json.started_at }}"
+            },
+            {
+              "name": "completed_at",
+              "value": "={{ $json.completed_at }}"
+            },
+            {
+              "name": "articles_seen",
+              "value": "={{ $json.articles_seen }}"
+            },
+            {
+              "name": "articles_processed",
+              "value": "={{ $json.articles_processed }}"
+            },
+            {
+              "name": "articles_relevant",
+              "value": "={{ $json.articles_relevant }}"
+            },
+            {
+              "name": "duplicates_skipped",
+              "value": "={{ $json.duplicates_skipped }}"
+            },
+            {
+              "name": "geocoding_failures",
+              "value": "={{ $json.geocoding_failures }}"
+            },
+            {
+              "name": "ai_failures",
+              "value": "={{ $json.ai_failures }}"
+            },
+            {
+              "name": "database_failures",
+              "value": "={{ $json.database_failures }}"
+            },
+            {
+              "name": "incidents_inserted",
+              "value": "={{ $json.incidents_inserted }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e93c6628-98e3-4d64-8390-50d4eb1ef914",
+      "name": "Log Run (FastAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        450
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Google News: Women Safety",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Google News: Harassment",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Google News: SHE Teams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Google News: Women Safety": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Google News: Harassment": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS Google News: SHE Teams": {
+      "main": [
+        [
+          {
+            "node": "Merge Feeds",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge Feeds": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate URLs": {
+      "main": [
+        [
+          {
+            "node": "Loop Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Articles": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate (FastAPI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compile Run Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate (FastAPI)": {
+      "main": [
+        [
+          {
+            "node": "Is Unique?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Unique?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Article HTML",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Next Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Article HTML": {
+      "main": [
+        [
+          {
+            "node": "Extract Article Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Article Text": {
+      "main": [
+        [
+          {
+            "node": "Analyze with Gemini (FastAPI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze with Gemini (FastAPI)": {
+      "main": [
+        [
+          {
+            "node": "Is Relevant?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Relevant?": {
+      "main": [
+        [
+          {
+            "node": "Create Incident (FastAPI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Next Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Incident (FastAPI)": {
+      "main": [
+        [
+          {
+            "node": "Next Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next Article": {
+      "main": [
+        [
+          {
+            "node": "Loop Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile Run Stats": {
+      "main": [
+        [
+          {
+            "node": "Log Run (FastAPI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {}
+}

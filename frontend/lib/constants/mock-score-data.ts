@@ -1,0 +1,68 @@
+import { JourneyScoreData } from "@/lib/types/journey-score";
+
+export const MOCK_JOURNEY_SCORE: JourneyScoreData = {
+  overallScore: 94,
+  grade: "Excellent",
+  summary: "Optimal travel conditions along current highway corridor. Weather, visibility, and road surfaces are excellent.",
+  factors: [
+    {
+      id: "road_quality",
+      name: "Road Quality",
+      score: 94,
+      status: "Smooth Asphalt",
+      icon: "ShieldAlert",
+      description: "Well-maintained express lane with zero pothole or construction hazards reported.",
+      recommendation: "Maintain standard cruise speed.",
+      statusVariant: "success",
+    },
+    {
+      id: "traffic",
+      name: "Traffic Flow",
+      score: 88,
+      status: "Light & Steady",
+      icon: "Car",
+      description: "Average speed 78 km/h. Minimal congestion near interchange 14B.",
+      recommendation: "Keep 3-second safety gap behind trucks.",
+      statusVariant: "primary",
+    },
+    {
+      id: "weather",
+      name: "Weather Condition",
+      score: 96,
+      status: "Clear Skies (22°C)",
+      icon: "Sun",
+      description: "Zero precipitation, mild winds 8 km/h from NW.",
+      recommendation: "Sun visor recommended facing West.",
+      statusVariant: "success",
+    },
+    {
+      id: "visibility",
+      name: "Visibility",
+      score: 92,
+      status: "High Visibility (10+ km)",
+      icon: "Eye",
+      description: "Clear atmospheric conditions with zero fog or glare.",
+      recommendation: "Optimal daytime visibility.",
+      statusVariant: "success",
+    },
+
+    {
+      id: "hazards",
+      name: "Hazards Index",
+      score: 98,
+      status: "Low Risk Corridor",
+      icon: "AlertTriangle",
+      description: "Zero active accidents, wildlife crossings, or weather warnings.",
+      recommendation: "Corridor clear for next 42 km.",
+      statusVariant: "success",
+    },
+  ],
+  trendHistory: [
+    { timeLabel: "09:00", score: 90 },
+    { timeLabel: "09:15", score: 92 },
+    { timeLabel: "09:30", score: 95 },
+    { timeLabel: "09:45", score: 93 },
+    { timeLabel: "10:00", score: 96 },
+    { timeLabel: "10:15", score: 94 },
+  ],
+};

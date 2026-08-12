@@ -1,0 +1,247 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Helper Functions
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // Check if the requester is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the requester has admin role via custom claims
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.role == 'admin';
+    }
+
+    // Check if the requester is the AI automation service account
+    // n8n or backend service uses a service account with custom claim
+    function isAIService() {
+      return isAuthenticated() && request.auth.token.role == 'ai_service';
+    }
+
+    // Check if the requester is either admin or AI service
+    function isAdminOrAIService() {
+      return isAdmin() || isAIService();
+    }
+
+    // Check if the requester owns the document (userId field matches auth uid)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that required fields exist in the incoming document
+    function hasFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate severity is within 1-10 range
+    function isValidSeverity() {
+      return request.resource.data.severity is int
+          && request.resource.data.severity >= 1
+          && request.resource.data.severity <= 10;
+    }
+
+    // Validate latitude/longitude ranges
+    function isValidLocation() {
+      return request.resource.data.latitude is number
+          && request.resource.data.latitude >= -90
+          && request.resource.data.latitude <= 90
+          && request.resource.data.longitude is number
+          && request.resource.data.longitude >= -180
+          && request.resource.data.longitude <= 180;
+    }
+
+    // Validate confidence score (0.0 to 1.0)
+    function isValidConfidence() {
+      return request.resource.data.confidenceScore is number
+          && request.resource.data.confidenceScore >= 0
+          && request.resource.data.confidenceScore <= 1;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 1. INCIDENTS — AI-processed safety incidents
+    // ─────────────────────────────────────────────────────────────────────────
+    match /incidents/{incidentId} {
+      // Public can read verified incidents only
+      allow read: if resource.data.verified == true
+                  || isAdmin()
+                  || isAIService();
+
+      // Only AI service can create new incidents
+      allow create: if isAIService()
+                    && hasFields(['title', 'category', 'severity', 'latitude',
+                                  'longitude', 'geohash', 'source', 'sourceType',
+                                  'createdAt'])
+                    && isValidSeverity()
+                    && isValidLocation()
+                    && isValidConfidence();
+
+      // AI service can update (e.g., enrichment); Admins can verify/modify
+      allow update: if isAdminOrAIService();
+
+      // Only admins can delete
+      allow delete: if isAdmin();
+
+      // Subcollection: media attachments
+      match /media/{mediaId} {
+        allow read: if resource == null
+                    || get(/databases/$(database)/documents/incidents/$(incidentId)).data.verified == true
+                    || isAdmin();
+        allow write: if isAdminOrAIService();
+      }
+
+      // Subcollection: audit trail (who verified, modified, etc.)
+      match /audit_trail/{auditId} {
+        allow read: if isAdmin();
+        allow write: if isAdminOrAIService();
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 2. SAFETY ZONES — Geographic grid safety scores
+    // ─────────────────────────────────────────────────────────────────────────
+    match /safety_zones/{zoneId} {
+      // Everyone can read safety zone data (public safety information)
+      allow read: if true;
+
+      // Only AI service and admins can write
+      allow create, update: if isAdminOrAIService();
+      allow delete: if isAdmin();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 3. ROAD SCORES — Computed road segment safety
+    // ─────────────────────────────────────────────────────────────────────────
+    match /road_scores/{roadId} {
+      // Everyone can read road safety data
+      allow read: if true;
+
+      // Only AI service and admins can write
+      allow create, update: if isAdminOrAIService();
+      allow delete: if isAdmin();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 4. POLICE UPDATES — Official advisories & government alerts
+    // ─────────────────────────────────────────────────────────────────────────
+    match /police_updates/{updateId} {
+      // Everyone can read official advisories
+      allow read: if true;
+
+      // AI service can create (from RSS/feeds); admins can manage
+      allow create: if isAdminOrAIService();
+      allow update, delete: if isAdmin();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 5. EMERGENCY SERVICES — Hospitals, police stations, SHE Teams
+    // ─────────────────────────────────────────────────────────────────────────
+    match /emergency_services/{serviceId} {
+      // Everyone can read emergency service locations
+      allow read: if true;
+
+      // Only admins can manage emergency service data
+      allow write: if isAdmin();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 6. RSS LOGS — Processed article deduplication tracking
+    // ─────────────────────────────────────────────────────────────────────────
+    match /rss_logs/{logId} {
+      // Only AI service and admins can read/write
+      allow read, write: if isAdminOrAIService();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 7. AI PROCESSED — Raw AI extraction staging area
+    // ─────────────────────────────────────────────────────────────────────────
+    match /ai_processed/{processedId} {
+      // Only AI service and admins can read/write
+      allow read, write: if isAdminOrAIService();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 8. USER REPORTS — Anonymous crowdsourced reports
+    // ─────────────────────────────────────────────────────────────────────────
+    match /user_reports/{reportId} {
+      // Public can read approved reports; admins and report owner can read all
+      allow read: if resource.data.moderationStatus == 'approved'
+                  || isAdmin()
+                  || (isAuthenticated() && resource.data.userId == request.auth.uid);
+
+      // Authenticated users can create their own reports
+      allow create: if isAuthenticated()
+                    && request.resource.data.userId == request.auth.uid
+                    && hasFields(['latitude', 'longitude', 'category',
+                                  'severity', 'description', 'userId', 'createdAt'])
+                    && request.resource.data.moderationStatus == 'pending';
+
+      // Users can update their own pending reports; admins can moderate
+      allow update: if isAdmin()
+                    || (isAuthenticated()
+                        && resource.data.userId == request.auth.uid
+                        && resource.data.moderationStatus == 'pending');
+
+      // Only admins can delete
+      allow delete: if isAdmin();
+
+      // Subcollection: upvotes/downvotes
+      match /votes/{voteId} {
+        allow read: if true;
+        // Authenticated users can vote; voteId should be their uid
+        allow create, update: if isAuthenticated()
+                              && voteId == request.auth.uid;
+        allow delete: if isAuthenticated()
+                      && voteId == request.auth.uid;
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 9. ROUTE HISTORY — Private user route analytics
+    // ─────────────────────────────────────────────────────────────────────────
+    match /route_history/{routeId} {
+      // Only the route owner can read their own history
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+
+      // Authenticated users can create their own route records
+      allow create: if isAuthenticated()
+                    && request.resource.data.userId == request.auth.uid;
+
+      // No updates or deletes by regular users
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || isOwner(resource.data.userId);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 10. ANALYTICS — Daily aggregated statistics
+    // ─────────────────────────────────────────────────────────────────────────
+    match /analytics/{dateId} {
+      // Admin-only: read and write
+      allow read, write: if isAdmin();
+
+      // Subcollection: city-level breakdowns
+      match /city_breakdowns/{cityId} {
+        allow read, write: if isAdmin();
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 11. SYSTEM CONFIG — Routing engine weights & platform settings
+    // ─────────────────────────────────────────────────────────────────────────
+    match /system_config/{configId} {
+      // Admin-only: read and write
+      allow read, write: if isAdmin();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // DEFAULT: Deny everything not explicitly matched
+    // ─────────────────────────────────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

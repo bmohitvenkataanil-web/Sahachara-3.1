@@ -1,0 +1,200 @@
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&display=swap");
+@import "maplibre-gl/dist/maplibre-gl.css";
+@import "tailwindcss";
+
+/* ─── Sahachaara System Redesign Design Tokens ────────────────────────────── */
+:root {
+  /* Canvas & Surface Tokens - Light Theme */
+  --color-background:         #F8FAFC;
+  --color-background-sec:     #F2F6FB;
+  --color-surface:            #FFFFFF;
+  --color-surface-elevated:   #FCFCFD;
+  --color-border:             #E7ECF4;
+
+  /* Typography Palette */
+  --color-text-primary:       #1E293B;
+  --color-text-secondary:     #64748B;
+  --color-text-muted:         #94A3B8;
+
+  /* Primary & Feature Pastel Accents - Light Theme */
+  --color-primary:            #6B8CFF;
+  --color-nav-blue:           #7BA7FF;
+  --color-pastel-lavender:    #B8A8FF;
+  --color-pastel-mint:        #73DCCB;
+  --color-pastel-sky:         #8FD3FF;
+  --color-pastel-peach:       #FFD9BF;
+  --color-pastel-yellow:      #FFE89C;
+
+  /* Status Colors */
+  --color-success:            #5AC48A;
+  --color-warning:            #FFC85A;
+  --color-danger:             #FF7E7E;
+
+  /* Glassmorphism Surface Tokens */
+  --glass-bg:                 rgba(255, 255, 255, 0.85);
+  --glass-border:             rgba(231, 236, 244, 0.8);
+
+  /* Shadows */
+  --shadow-sm:  0 2px 6px -1px rgba(30, 41, 59, 0.05);
+  --shadow-md:  0 6px 18px -2px rgba(30, 41, 59, 0.08);
+  --shadow-lg:  0 12px 32px -4px rgba(30, 41, 59, 0.12);
+  --shadow-card: 0 4px 20px -2px rgba(148, 163, 184, 0.12), 0 2px 6px -1px rgba(148, 163, 184, 0.08);
+  --shadow-card-hover: 0 12px 32px -4px rgba(107, 140, 255, 0.18);
+
+  /* Radii System */
+  --radius-card:              24px;
+  --radius-button:            16px;
+  --radius-input:             18px;
+  --radius-bottom-sheet:      28px;
+  --radius-dialog:            24px;
+  --radius-map-control:       20px;
+
+  --radius-sm:  12px;
+  --radius-md:  16px;
+  --radius-lg:  24px;
+  --radius-xl:  28px;
+  --radius-2xl: 32px;
+
+  /* Animation Timings */
+  --transition-base: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-smooth: 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark {
+  /* Canvas & Surface Tokens - Night Drive Dark Theme */
+  --color-background:         #111827;
+  --color-background-sec:     #172033;
+  --color-surface:            #1E293B;
+  --color-surface-elevated:   #263244;
+  --color-border:             #334155;
+
+  /* Typography Palette */
+  --color-text-primary:       #F8FAFC;
+  --color-text-secondary:     #CBD5E1;
+  --color-text-muted:         #94A3B8;
+
+  /* Primary & Feature Pastel Accents - Dark Theme */
+  --color-primary:            #7FA8FF;
+  --color-nav-blue:           #7FA8FF;
+  --color-pastel-lavender:    #C3B5FF;
+  --color-pastel-mint:        #7BE3D5;
+  --color-pastel-sky:         #8FD8FF;
+  --color-pastel-peach:       #FFCBAF;
+  --color-pastel-yellow:      #FFE89A;
+
+  /* Status Colors */
+  --color-success:            #47D68C;
+  --color-warning:            #FFD166;
+  --color-danger:             #FF7B7B;
+
+  /* Glassmorphism Surface Tokens */
+  --glass-bg:                 rgba(30, 41, 59, 0.85);
+  --glass-border:             rgba(51, 65, 85, 0.8);
+
+  /* Shadows */
+  --shadow-sm:  0 2px 6px 0 rgba(0, 0, 0, 0.3);
+  --shadow-md:  0 6px 20px 0 rgba(0, 0, 0, 0.4);
+  --shadow-lg:  0 12px 36px 0 rgba(0, 0, 0, 0.5);
+  --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+  --shadow-card-hover: 0 12px 32px -4px rgba(0, 0, 0, 0.5);
+}
+
+/* ─── Tailwind v4 Inline Theme Variables ────────────────────────────────────── */
+@theme inline {
+  --color-background:       var(--color-background);
+  --color-background-sec:   var(--color-background-sec);
+  --color-foreground:       var(--color-text-primary);
+
+  --color-primary:          var(--color-primary);
+  --color-nav-blue:         var(--color-nav-blue);
+  --color-pastel-lavender:  var(--color-pastel-lavender);
+  --color-pastel-mint:      var(--color-pastel-mint);
+  --color-pastel-sky:       var(--color-pastel-sky);
+  --color-pastel-peach:     var(--color-pastel-peach);
+  --color-pastel-yellow:    var(--color-pastel-yellow);
+
+  --color-surface:          var(--color-surface);
+  --color-surface-elevated: var(--color-surface-elevated);
+  --color-muted:            var(--color-background-sec);
+  --color-border:           var(--color-border);
+
+  --color-success:          var(--color-success);
+  --color-warning:          var(--color-warning);
+  --color-danger:           var(--color-danger);
+
+  --color-text-primary:     var(--color-text-primary);
+  --color-text-secondary:   var(--color-text-secondary);
+  --color-text-muted:       var(--color-text-muted);
+
+  --font-sans: "Geist", "Inter", system-ui, -apple-system, sans-serif;
+
+  --radius-card:          var(--radius-card);
+  --radius-button:        var(--radius-button);
+  --radius-input:         var(--radius-input);
+  --radius-bottom-sheet:  var(--radius-bottom-sheet);
+  --radius-dialog:        var(--radius-dialog);
+  --radius-map-control:   var(--radius-map-control);
+
+  --radius-sm:  var(--radius-sm);
+  --radius-md:  var(--radius-md);
+  --radius-lg:  var(--radius-lg);
+  --radius-xl:  var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+}
+
+/* ─── Base Styles ────────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: "Geist", "Inter", system-ui, -apple-system, sans-serif;
+  line-height: 1.6;
+  min-height: 100vh;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+/* Glass Utility Classes */
+.glass-panel {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+}
+
+/* ─── Custom Scrollbar ───────────────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-primary);
+}
+
+/* ─── Focus Ring ─────────────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-button);
+}
+
+/* ─── Selection ─────────────────────────────────────────────────────────────── */
+::selection {
+  background-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  color: var(--color-text-primary);
+}
